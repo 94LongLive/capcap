@@ -600,6 +600,13 @@
 "translationProviderCustom" = "Tùy chỉnh tương thích OpenAI";
 "translationAppleSubtitle" = "Sử dụng mô hình trên thiết bị của Apple và có thể cần tải dữ liệu ngôn ngữ";
 "translationErrAppleUnavailable" = "Apple Translation yêu cầu macOS 15 trở lên";
+"translationErrAppleLanguageMissing" = "Chưa cài đặt gói ngôn ngữ, hãy tải về trong Cài đặt hệ thống → Cài đặt chung → Ngôn ngữ & Vùng → Ngôn ngữ dịch";
+"translationDownloadLanguages" = "Tải ngôn ngữ";
+"translationFreeServiceSubtitle" = "Dịch vụ web miễn phí không cần API key, văn bản nhận dạng được gửi đến %@";
+"screenshotTranslationShowOriginal" = "Hiện bản gốc";
+"screenshotTranslationShowTranslation" = "Hiện bản dịch";
+"screenshotTranslationCopyText" = "Sao chép bản dịch";
+"screenshotTranslationPartial" = "Không thể dịch một phần văn bản";
 "translationMoveUp" = "Di chuyển lên";
 "translationMoveDown" = "Di chuyển xuống";
 

@@ -393,6 +393,10 @@ class OverlayWindowController {
     }
 
     func activate() {
+        if postCaptureAction == .screenshotTranslation {
+            // Selecting an area takes long enough to finish connecting.
+            FreeTranslationProvider.prewarmConnection()
+        }
         guard !presentationScheduled else { return }
         presentationScheduled = true
         triggerContext?.mark(.activateRequested)
@@ -1911,7 +1915,7 @@ extension OverlayWindowController: SelectionViewDelegate {
                 anchorRect: request.screenRect
             )
         case .screenshotTranslation:
-            OCRTranslatePanel.presentScreenshotTranslation(
+            ScreenshotTranslationWindow.present(
                 image: baseImage,
                 anchorRect: request.screenRect,
                 screen: request.screen

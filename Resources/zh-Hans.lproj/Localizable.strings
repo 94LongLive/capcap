@@ -600,6 +600,13 @@
 "translationProviderCustom" = "自定义 OpenAI 兼容";
 "translationAppleSubtitle" = "使用 Apple 设备端模型，可能需要下载语言数据";
 "translationErrAppleUnavailable" = "Apple Translation 需要 macOS 15 或更高版本";
+"translationErrAppleLanguageMissing" = "未安装语言包，请在系统设置 → 通用 → 语言与地区 → 翻译语言中下载";
+"translationDownloadLanguages" = "下载语言包";
+"translationFreeServiceSubtitle" = "免费在线服务，无需 API Key，识别出的文字会发送给 %@";
+"screenshotTranslationShowOriginal" = "显示原文";
+"screenshotTranslationShowTranslation" = "显示译文";
+"screenshotTranslationCopyText" = "复制译文";
+"screenshotTranslationPartial" = "部分文字翻译失败";
 "translationMoveUp" = "上移";
 "translationMoveDown" = "下移";
 

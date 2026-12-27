@@ -870,6 +870,10 @@ enum L10n {
     static var copyImageTextNoText: String { s("copyImageTextNoText") }
     static var screenshotTranslationHeader: String { s("screenshotTranslationHeader") }
     static var screenshotTranslationAutomatic: String { s("screenshotTranslationAutomatic") }
+    static var screenshotTranslationShowOriginal: String { s("screenshotTranslationShowOriginal") }
+    static var screenshotTranslationShowTranslation: String { s("screenshotTranslationShowTranslation") }
+    static var screenshotTranslationPartial: String { s("screenshotTranslationPartial") }
+    static var screenshotTranslationCopyText: String { s("screenshotTranslationCopyText") }
     static func screenshotTranslationLanguageButton(_ language: String) -> String {
         String(format: s("screenshotTranslationLanguageButton"), language)
     }
@@ -902,6 +906,11 @@ enum L10n {
     static var translationProviderCustom: String { s("translationProviderCustom") }
     static var translationAppleSubtitle: String { s("translationAppleSubtitle") }
     static var translationErrAppleUnavailable: String { s("translationErrAppleUnavailable") }
+    static var translationErrAppleLanguageMissing: String { s("translationErrAppleLanguageMissing") }
+    static var translationDownloadLanguages: String { s("translationDownloadLanguages") }
+    static func translationFreeServiceSubtitle(_ service: String) -> String {
+        String(format: s("translationFreeServiceSubtitle"), service)
+    }
     static var translationMoveUp: String { s("translationMoveUp") }
     static var translationMoveDown: String { s("translationMoveDown") }
 

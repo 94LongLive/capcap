@@ -137,7 +137,15 @@ enum OCRService {
         }) ?? []
     }
 
-    private static func recognizeLinesThrowing(image: NSImage) async throws -> [RecognizedTextLine] {
+    /// Keeps each recognized run separate. Joining a row, as copied text needs,
+    /// would fuse neighbouring columns and buttons into one box.
+    static func recognizeFragments(image: NSImage) async throws -> [RecognizedTextLine] {
+        try await AsyncDeadline.run(seconds: 30) {
+            try await recognizeLinesThrowing(image: image, joinsRows: false)
+        }
+    }
+
+    private static func recognizeLinesThrowing(image: NSImage, joinsRows: Bool = true) async throws -> [RecognizedTextLine] {
         try Task.checkCancellation()
         let work = RecognitionWork()
         // Read results after synchronous perform returns. Its completion handler
@@ -146,7 +154,7 @@ enum OCRService {
             try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
                     continuation.resume(with: Result {
-                        try autoreleasepool { try work.recognize(image: image) }
+                        try autoreleasepool { try work.recognize(image: image, joinsRows: joinsRows) }
                     })
                 }
             }
@@ -159,41 +167,60 @@ enum OCRService {
 
     private final class RecognitionWork: @unchecked Sendable {
         private let lock = NSLock()
-        private var request: VNRecognizeTextRequest?
+        private var requests: [VNRecognizeTextRequest] = []
         private var cancelled = false
 
-        func recognize(image: NSImage) throws -> [RecognizedTextLine] {
+        func recognize(image: NSImage, joinsRows: Bool) throws -> [RecognizedTextLine] {
             guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
                 throw OCRProviderError.image
             }
+            let request = makeRequest(detectsLanguage: true)
+            // Language detection can drop whole lines when an image mixes
+            // languages. Text drawn in place needs every line, so a second pass
+            // without detection fills the gaps.
+            let gapRequest = joinsRows ? nil : makeRequest(detectsLanguage: false)
+            let requests = [request, gapRequest].compactMap { $0 }
+
+            lock.lock()
+            guard !cancelled else { lock.unlock(); throw CancellationError() }
+            self.requests = requests
+            lock.unlock()
+
+            try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform(requests)
+            var observations = request.results ?? []
+            let found = observations.map(\.boundingBox)
+            observations += (gapRequest?.results ?? []).filter { extra in
+                extra.confidence >= 0.5 && !found.contains { box in
+                    let overlap = box.intersection(extra.boundingBox)
+                    return !overlap.isNull && overlap.height > extra.boundingBox.height * 0.4
+                }
+            }
+            return OCRService.assembleLines(observations, joinsRows: joinsRows)
+        }
+
+        private func makeRequest(detectsLanguage: Bool) -> VNRecognizeTextRequest {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = true
             request.recognitionLanguages = OCRService.preferredRecognitionLanguages
-            request.automaticallyDetectsLanguage = true
-
-            lock.lock()
-            guard !cancelled else { lock.unlock(); throw CancellationError() }
-            self.request = request
-            lock.unlock()
-
-            try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
-            return OCRService.assembleLines(request.results ?? [])
+            request.automaticallyDetectsLanguage = detectsLanguage
+            return request
         }
 
         func cancel() {
             lock.lock()
             cancelled = true
-            let request = self.request
+            let requests = self.requests
             lock.unlock()
-            request?.cancel()
+            requests.forEach { $0.cancel() }
         }
     }
 
     /// Orders observations into natural reading order. Vision bounding boxes
     /// are normalized with a bottom-left origin, so a larger `midY` means a
     /// higher line on screen.
-    private static func assembleLines(_ observations: [VNRecognizedTextObservation]) -> [RecognizedTextLine] {
+    private static func assembleLines(_ observations: [VNRecognizedTextObservation],
+                                      joinsRows: Bool) -> [RecognizedTextLine] {
         let fragments: [RecognizedTextLine] = observations
             .compactMap { observation in
                 guard let candidate = observation.topCandidates(1).first else { return nil }
@@ -208,7 +235,7 @@ enum OCRService {
                     tokens: Self.tokens(in: rawText, contentRange: contentRange, candidate: candidate)
                 )
             }
-        return readingOrderLines(fragments)
+        return joinsRows ? readingOrderLines(fragments) : fragments
     }
 
     /// Group by actual line height rather than a fixed fraction of the image.

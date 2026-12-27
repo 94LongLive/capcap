@@ -916,6 +916,8 @@ private final class TranslationResultView: NSView {
     private let retryButton: NSButton
     private let copyButton: NSButton
     private let chevronView = NSImageView()
+    private let downloadButton: NSButton
+    private let downloadSleeve = ClosureSleeve { AppleTranslationLanguageSettings.open() }
     private var retrySleeve: ClosureSleeve?
     private var isCollapsed = false
     private let onLayoutChange: () -> Void
@@ -934,6 +936,9 @@ private final class TranslationResultView: NSView {
         let copyButton = NSButton(title: "", target: nil, action: #selector(copyTapped))
         let textView = PanelTextView()
         self.retryButton = retryButton
+        self.downloadButton = makeSmallButton(
+            L10n.translationDownloadLanguages, action: #selector(ClosureSleeve.invoke)
+        )
         self.copyButton = copyButton
         self.textView = textView
         self.textHeightConstraint = textContainer.heightAnchor.constraint(equalToConstant: 34)
@@ -954,6 +959,8 @@ private final class TranslationResultView: NSView {
         retryButton.isHidden = true
         retrySleeve = ClosureSleeve(onRetry)
         retryButton.target = retrySleeve
+        downloadButton.target = downloadSleeve
+        downloadButton.isHidden = true
 
         copyButton.target = self
         copyButton.isEnabled = false
@@ -966,7 +973,7 @@ private final class TranslationResultView: NSView {
 
         let header = TranslationHeaderView()
         header.onToggle = { [weak self] in self?.toggleCollapsed() }
-        let headerStack = NSStackView(views: [title, flexSpacer(), retryButton, chevronView])
+        let headerStack = NSStackView(views: [title, flexSpacer(), downloadButton, retryButton, chevronView])
         headerStack.orientation = .horizontal
         headerStack.alignment = .centerY
         headerStack.spacing = 8
@@ -1043,6 +1050,7 @@ private final class TranslationResultView: NSView {
         errorStatusLabel.stringValue = ""
         errorStatusLabel.isHidden = true
         retryButton.isHidden = true
+        downloadButton.isHidden = true
         copyButton.isEnabled = false
         updateTextHeight()
     }
@@ -1109,6 +1117,9 @@ private final class TranslationResultView: NSView {
         errorStatusLabel.stringValue = "\(L10n.ocrTranslateFailedPrefix) \(error.localizedDescription)"
         errorStatusLabel.isHidden = false
         retryButton.isHidden = false
+        if case TranslationServiceError.appleLanguageNotInstalled = error {
+            downloadButton.isHidden = false
+        }
         copyButton.isEnabled = !textView.string.isEmpty
         onLayoutChange()
     }
@@ -2141,7 +2152,7 @@ final class OCRTranslatePanel: NSPanel, NSTextViewDelegate {
         }
     }
 
-    private static func singleDictionaryWord(in text: String) -> String? {
+    static func singleDictionaryWord(in text: String) -> String? {
         var trimSet = CharacterSet.whitespacesAndNewlines
         trimSet.formUnion(.punctuationCharacters)
         trimSet.formUnion(.symbols)
@@ -2293,7 +2304,9 @@ final class OCRTranslatePanel: NSPanel, NSTextViewDelegate {
     }
 
     private func dismissForOutsideClickIfNeeded(_ event: NSEvent) {
+        // Closing the panel under a system sheet would strand the sheet.
         guard !isPinned,
+              attachedSheet == nil,
               !isLiveTextMenuOpen,
               isVisible,
               !eventBelongsToPanel(event),

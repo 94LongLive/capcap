@@ -7,8 +7,26 @@ import Foundation
 @MainActor
 protocol AppleTranslationSessionProviding: AnyObject {
     var hostView: NSView { get }
-    func translate(text: String, target: TranslationLanguage) async throws -> String
+    /// Returns one translation per text, in order. Throws
+    /// `appleLanguageNotInstalled` instead of showing the system download sheet.
+    func translate(texts: [String], target: TranslationLanguage) async throws -> [String]
     func cancel()
+}
+
+extension AppleTranslationSessionProviding {
+    func translate(text: String, target: TranslationLanguage) async throws -> String {
+        try await translate(texts: [text], target: target).joined()
+    }
+}
+
+/// Opens the pane that downloads and removes Apple's translation languages.
+enum AppleTranslationLanguageSettings {
+    static func open() {
+        guard let url = URL(
+            string: "x-apple.systempreferences:com.apple.Localization-Settings.extension"
+        ) else { return }
+        NSWorkspace.shared.open(url)
+    }
 }
 
 @MainActor
@@ -37,8 +55,8 @@ private final class AppleTranslationSessionProvider: AppleTranslationSessionProv
         NSHostingView(rootView: AppleTranslationBridgeView(model: model))
     }()
 
-    func translate(text: String, target: TranslationLanguage) async throws -> String {
-        try await model.translate(text: text, target: target)
+    func translate(texts: [String], target: TranslationLanguage) async throws -> [String] {
+        try await model.translate(texts: texts, target: target)
     }
 
     func cancel() {
@@ -53,38 +71,52 @@ private final class AppleTranslationBridgeModel: ObservableObject {
 
     private struct PendingRequest {
         let id: UUID
-        let text: String
-        let targetLanguage: Locale.Language
-        let continuation: CheckedContinuation<String, Error>
+        let texts: [String]
+        let continuation: CheckedContinuation<[String], Error>
     }
 
     private var pendingRequest: PendingRequest?
+    /// Kept so a repeated language pair can be invalidated. SwiftUI ignores a
+    /// configuration equal to the last one it saw.
+    private var lastConfiguration: TranslationSession.Configuration?
     var pendingRequestID: UUID? { pendingRequest?.id }
 
-    func translate(text: String, target: TranslationLanguage) async throws -> String {
-        let requestID = UUID()
+    func translate(texts: [String], target: TranslationLanguage) async throws -> [String] {
+        let source = Self.sourceIdentifier(for: texts.joined(separator: "\n"), target: target)
+        // Apple rejects same-language pairs, so that text is already the answer.
+        guard source != target.localeIdentifier else { return texts }
+
+        // Starting a session without its language pack makes the system attach a
+        // download sheet to our panel. A click on that sheet used to count as an
+        // outside click, closing the panel and stranding the sheet on screen.
+        let sourceLanguage = Locale.Language(identifier: source)
         let targetLanguage = Locale.Language(identifier: target.localeIdentifier)
+        switch await LanguageAvailability().status(from: sourceLanguage, to: targetLanguage) {
+        case .installed:
+            break
+        case .supported:
+            throw TranslationServiceError.appleLanguageNotInstalled
+        case .unsupported:
+            throw TranslationError.unsupportedLanguagePairing
+        @unknown default:
+            throw TranslationServiceError.appleTranslationUnavailable
+        }
+        try Task.checkCancellation()
+
+        let requestID = UUID()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 pendingRequest?.continuation.resume(throwing: CancellationError())
-                pendingRequest = PendingRequest(
-                    id: requestID,
-                    text: text,
-                    targetLanguage: targetLanguage,
-                    continuation: continuation
-                )
+                pendingRequest = PendingRequest(id: requestID, texts: texts, continuation: continuation)
 
-                var nextConfiguration = TranslationSession.Configuration(
-                    source: nil,
-                    target: targetLanguage
-                )
-                if let current = configuration,
-                   current.source == nil,
-                   current.target == targetLanguage {
-                    nextConfiguration = current
-                    nextConfiguration.invalidate()
+                var next = TranslationSession.Configuration(source: sourceLanguage, target: targetLanguage)
+                if let last = lastConfiguration,
+                   last.source == sourceLanguage, last.target == targetLanguage {
+                    next = last
+                    next.invalidate()
                 }
-                configuration = nextConfiguration
+                lastConfiguration = next
+                configuration = next
             }
         } onCancel: {
             Task { @MainActor [weak self] in
@@ -93,27 +125,31 @@ private final class AppleTranslationBridgeModel: ObservableObject {
         }
     }
 
+    /// Naming the source explicitly also avoids the system's language picker,
+    /// which appears when Apple cannot identify short text on its own.
+    private static func sourceIdentifier(for text: String, target: TranslationLanguage) -> String {
+        let recognized = NLLanguageRecognizer.dominantLanguage(for: text)?.rawValue
+        if let recognized, recognized.hasPrefix("zh") { return recognized }
+        if let detected = TranslationDirectionResolver.detectedLanguage(in: text) {
+            return detected.localeIdentifier
+        }
+        return recognized ?? (target == .english ? "zh-Hans" : "en")
+    }
+
     func performPendingTranslation(using session: TranslationSession, requestID: UUID?) async {
         guard !Task.isCancelled, let request = pendingRequest,
               request.id == requestID else { return }
         do {
-            let response = try await session.translate(request.text)
-            finish(requestID: request.id, result: .success(response.targetText))
-        } catch {
-            // Apple rejects same-language pairs. Preserve the text only when
-            // recognition also matches the requested language and script.
-            if TranslationError.unsupportedLanguagePairing ~= error,
-               await Self.alreadyInTargetLanguage(request.text, target: request.targetLanguage) {
-                finish(requestID: request.id, result: .success(request.text))
-            } else {
-                finish(requestID: request.id, result: .failure(error))
+            let responses = try await session.translations(
+                from: request.texts.map { TranslationSession.Request(sourceText: $0) }
+            )
+            guard responses.count == request.texts.count else {
+                throw TranslationServiceError.badResponse
             }
+            finish(requestID: request.id, result: .success(responses.map(\.targetText)))
+        } catch {
+            finish(requestID: request.id, result: .failure(error))
         }
-    }
-
-    private nonisolated static func alreadyInTargetLanguage(_ text: String, target: Locale.Language) async -> Bool {
-        guard let source = NLLanguageRecognizer.dominantLanguage(for: text) else { return false }
-        return Locale.Language(identifier: source.rawValue) == target
     }
 
     func cancel() {
@@ -131,7 +167,7 @@ private final class AppleTranslationBridgeModel: ObservableObject {
         cancel()
     }
 
-    private func finish(requestID: UUID, result: Result<String, Error>) {
+    private func finish(requestID: UUID, result: Result<[String], Error>) {
         guard let request = pendingRequest, request.id == requestID else { return }
         pendingRequest = nil
         configuration = nil

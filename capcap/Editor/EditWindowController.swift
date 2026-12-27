@@ -2853,8 +2853,8 @@ class EditWindowController {
         )
     }
 
-    /// Screenshot-translation action: uses OCR internally, but only shows the
-    /// translated result to the user.
+    /// Screenshot-translation action: exits the editor, then shows the capture
+    /// in the same place with its text replaced by the translation.
     private func performScreenshotTranslation() {
         guard !deferUntilWindowCaptureReady(.screenshotTranslate) else { return }
         canvasView?.commitActiveTextEditing()
@@ -2864,7 +2864,7 @@ class EditWindowController {
         tearDown()
         onComplete(nil)
         guard let baseImage else { return }
-        OCRTranslatePanel.presentScreenshotTranslation(image: baseImage, anchorRect: anchorRect, screen: targetScreen)
+        ScreenshotTranslationWindow.present(image: baseImage, anchorRect: anchorRect, screen: targetScreen)
     }
 
     private func pin() {

@@ -197,7 +197,7 @@ private final class TranslationProviderCard: NSView {
     private let apiKeyLabel = NSTextField(labelWithString: "")
     private let modelLabel = NSTextField(labelWithString: "")
     private let endpointLabel = NSTextField(labelWithString: "")
-    private let appleSubtitleLabel = NSTextField(wrappingLabelWithString: "")
+    private let subtitleLabel = NSTextField(wrappingLabelWithString: "")
     private let saveButton = NSButton(title: "", target: nil, action: nil)
     private let clearButton = NSButton(title: "", target: nil, action: nil)
     private let bodyContainer = ClippingView()
@@ -208,7 +208,7 @@ private final class TranslationProviderCard: NSView {
     init(kind: TranslationProviderKind) {
         self.kind = kind
         let isEnabled = TranslationConfigStore.isEnabled(kind)
-        self.isExpanded = kind.isAppleTranslation || isEnabled
+        self.isExpanded = !kind.hasEditableConfig || isEnabled
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 12
@@ -286,14 +286,14 @@ private final class TranslationProviderCard: NSView {
             }(),
         ])
 
-        if kind.isAppleTranslation {
-            appleSubtitleLabel.stringValue = L10n.translationAppleSubtitle
-            appleSubtitleLabel.font = NSFont.systemFont(ofSize: 11)
-            appleSubtitleLabel.textColor = NSColor.white.withAlphaComponent(0.62)
-            appleSubtitleLabel.maximumNumberOfLines = 0
-            appleSubtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            body.addArrangedSubview(appleSubtitleLabel)
-            appleSubtitleLabel.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
+        if !kind.hasEditableConfig {
+            subtitleLabel.stringValue = subtitleText()
+            subtitleLabel.font = NSFont.systemFont(ofSize: 11)
+            subtitleLabel.textColor = NSColor.white.withAlphaComponent(0.62)
+            subtitleLabel.maximumNumberOfLines = 0
+            subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            body.addArrangedSubview(subtitleLabel)
+            subtitleLabel.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         } else {
             body.addArrangedSubview(makeFieldRow(apiKeyLabel, apiKeyField,
                                                  label: apiKeyLabelText(),
@@ -371,6 +371,15 @@ private final class TranslationProviderCard: NSView {
 
     // MARK: Field metadata
 
+    /// Description for providers that have nothing to configure.
+    private func subtitleText() -> String {
+        switch kind {
+        case .google:    return L10n.translationFreeServiceSubtitle("Google")
+        case .microsoft: return L10n.translationFreeServiceSubtitle("Microsoft")
+        default:         return L10n.translationAppleSubtitle
+        }
+    }
+
     private func modelPlaceholder() -> String {
         return kind.defaultModel.isEmpty ? "e.g. gpt-4o-mini" : kind.defaultModel
     }
@@ -414,7 +423,7 @@ private final class TranslationProviderCard: NSView {
 
     @objc private func switchToggled() {
         let on = enableSwitch.state == .on
-        if kind.isAppleTranslation {
+        if !kind.hasEditableConfig {
             setExpanded(true, animated: false)
             TranslationConfigStore.setEnabled(on, for: kind)
             return
@@ -432,7 +441,7 @@ private final class TranslationProviderCard: NSView {
     }
 
     @objc private func toggleExpanded() {
-        guard !kind.isAppleTranslation else { return }
+        guard kind.hasEditableConfig else { return }
         setExpanded(!isExpanded, animated: true)
     }
 
@@ -642,7 +651,7 @@ private final class TranslationProviderCard: NSView {
         apiKeyLabel.stringValue = apiKeyLabelText()
         modelLabel.stringValue = L10n.translationModel
         endpointLabel.stringValue = endpointLabelText()
-        appleSubtitleLabel.stringValue = L10n.translationAppleSubtitle
+        subtitleLabel.stringValue = subtitleText()
         saveButton.title = L10n.translationSave
         clearButton.title = L10n.translationClear
         moveUpButton.toolTip = L10n.translationMoveUp

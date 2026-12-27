@@ -107,9 +107,11 @@ enum TranslationLanguage: String, CaseIterable {
 // MARK: - Provider kinds
 
 /// Translation providers. OpenAI / DeepSeek / Custom all speak the OpenAI
-/// chat-completions wire format; Claude, DeepL, and DeepLX use their own APIs.
+/// chat-completions wire format; the other providers use their own APIs.
 enum TranslationProviderKind: String, CaseIterable {
     case apple
+    case google
+    case microsoft
     case openai
     case deepseek
     case deepl
@@ -120,6 +122,8 @@ enum TranslationProviderKind: String, CaseIterable {
     var displayName: String {
         switch self {
         case .apple:    return "Apple Translation"
+        case .google:   return "Google Translate"
+        case .microsoft: return "Microsoft Translator"
         case .openai:   return "OpenAI"
         case .deepseek: return "DeepSeek"
         case .deepl:    return "DeepL"
@@ -151,11 +155,17 @@ enum TranslationProviderKind: String, CaseIterable {
     /// DeepLX uses a non-SSE JSON response instead of chat completions.
     var isDeepLX: Bool { self == .deeplx }
 
-    var isDirectTranslationAPI: Bool { isDeepL || isDeepLX || isAppleTranslation }
+    /// Key-free web endpoints that need no setup beyond the enable switch.
+    var isFreeWebService: Bool { self == .google || self == .microsoft }
+
+    /// False for providers whose settings card only has an enable switch.
+    var hasEditableConfig: Bool { !isAppleTranslation && !isFreeWebService }
+
+    var isDirectTranslationAPI: Bool { isDeepL || isDeepLX || isAppleTranslation || isFreeWebService }
 
     var defaultEndpoint: String {
         switch self {
-        case .apple:    return ""
+        case .apple, .google, .microsoft: return ""
         case .openai:   return "https://api.openai.com/v1/chat/completions"
         case .deepseek: return "https://api.deepseek.com/chat/completions"
         case .deepl:    return "https://api.deepl.com/v2/translate"
@@ -167,7 +177,7 @@ enum TranslationProviderKind: String, CaseIterable {
 
     var defaultModel: String {
         switch self {
-        case .apple:    return ""
+        case .apple, .google, .microsoft: return ""
         case .openai:   return "gpt-4o-mini"
         case .deepseek: return "deepseek-v4-flash"
         case .deepl:    return ""
@@ -181,8 +191,20 @@ enum TranslationProviderKind: String, CaseIterable {
     /// but still allow an override (e.g. a proxy).
     var endpointRequired: Bool { self == .custom }
 
+    /// Longest source text sent in one request, kept below each service's limit.
+    var maxCharactersPerRequest: Int {
+        switch self {
+        case .apple:              return .max
+        case .google, .microsoft: return 4_500
+        case .deepl:              return 5_000
+        case .deeplx:             return 1_500
+        // Leaves room for the translation within a model's output limit.
+        case .openai, .deepseek, .custom, .claude: return 2_500
+        }
+    }
+
     /// DeepLX can be self-hosted without an API key.
-    var isAPIKeyRequired: Bool { !isDeepLX && !isAppleTranslation }
+    var isAPIKeyRequired: Bool { !isDeepLX && hasEditableConfig }
 }
 
 extension TranslationLanguage {

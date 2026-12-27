@@ -600,6 +600,13 @@
 "translationProviderCustom" = "カスタム OpenAI 互換";
 "translationAppleSubtitle" = "Apple のオンデバイスモデルを使用し、言語データのダウンロードが必要な場合があります";
 "translationErrAppleUnavailable" = "Apple Translation には macOS 15 以降が必要です";
+"translationErrAppleLanguageMissing" = "言語パックがありません、「システム設定 → 一般 → 言語と地域 → 翻訳言語」でダウンロードしてください";
+"translationDownloadLanguages" = "言語をダウンロード";
+"translationFreeServiceSubtitle" = "API キー不要の無料 Web サービスで、認識したテキストは %@ に送信されます";
+"screenshotTranslationShowOriginal" = "原文を表示";
+"screenshotTranslationShowTranslation" = "訳文を表示";
+"screenshotTranslationCopyText" = "訳文をコピー";
+"screenshotTranslationPartial" = "一部のテキストを翻訳できませんでした";
 "translationMoveUp" = "上へ移動";
 "translationMoveDown" = "下へ移動";
 

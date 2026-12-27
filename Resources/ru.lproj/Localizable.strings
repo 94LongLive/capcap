@@ -600,6 +600,13 @@
 "translationProviderCustom" = "Свой совместимый с OpenAI";
 "translationAppleSubtitle" = "Использует модели Apple на устройстве и может загружать языковые данные";
 "translationErrAppleUnavailable" = "Для Apple Translation требуется macOS 15 или новее";
+"translationErrAppleLanguageMissing" = "Языковой пакет не установлен, загрузите его в разделе Системные настройки → Основные → Язык и регион → Языки перевода";
+"translationDownloadLanguages" = "Загрузить языки";
+"translationFreeServiceSubtitle" = "Бесплатный веб-сервис без ключа API, распознанный текст отправляется в %@";
+"screenshotTranslationShowOriginal" = "Показать оригинал";
+"screenshotTranslationShowTranslation" = "Показать перевод";
+"screenshotTranslationCopyText" = "Скопировать перевод";
+"screenshotTranslationPartial" = "Не удалось перевести часть текста";
 "translationMoveUp" = "Переместить вверх";
 "translationMoveDown" = "Переместить вниз";
 

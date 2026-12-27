@@ -17,7 +17,7 @@ enum TranslationDirectionResolver {
         return preferredTarget == .english ? .chinese : .english
     }
 
-    private static func detectedLanguage(in text: String) -> TranslationLanguage? {
+    static func detectedLanguage(in text: String) -> TranslationLanguage? {
         let sample = String(
             text
                 .trimmingCharacters(in: .whitespacesAndNewlines)
